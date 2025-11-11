@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Disease Predictor</title>
+    <style>
+        /* ---------- БАЗОВЫЙ СТИЛЬ ---------- */
+        body {
+            font-family: "Poppins", "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background: linear-gradient(135deg, rgba(241, 245, 245, 0.9), rgba(144, 224, 239, 0.9)), 
+                        url('https://images.unsplash.com/photo-1580281657529-47d2b3f7f02d?auto=format&fit=crop&w=1400&q=80') center/cover no-repeat;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #222;
+        }
+
+        /* ---------- КОНТЕЙНЕР ---------- */
+        .container {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+            width: 90%;
+            max-width: 600px;
+            text-align: center;
+            animation: fadeIn 1.5s ease;
+        }
+
+        /* ---------- ЗАГОЛОВОК ---------- */
+        h1 {
+            color: #0077b6;
+            font-weight: 700;
+            margin-bottom: 15px;
+            font-size: 2em;
+        }
+
+        .info-text {
+            color: #555;
+            font-size: 14px;
+            margin-bottom: 25px;
+        }
+
+        /* ---------- ФОРМА ---------- */
+        label {
+            display: block;
+            text-align: left;
+            font-weight: 600;
+            color: #0077b6;
+            margin-bottom: 8px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #bcd0e5;
+            font-size: 15px;
+            resize: vertical;
+            box-sizing: border-box;
+            margin-bottom: 20px;
+            transition: 0.3s;
+        }
+
+        textarea:focus {
+            border-color: #0096c7;
+            outline: none;
+            box-shadow: 0 0 5px rgba(0,150,199,0.5);
+        }
+
+        /* ---------- КНОПКА ---------- */
+        button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #00b4d8, #0077b6);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 17px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.3s;
+        }
+
+        button:hover {
+            background: linear-gradient(135deg, #0077b6, #023e8a);
+            transform: scale(1.03);
+        }
+
+        /* ---------- РЕЗУЛЬТАТ ---------- */
+        #result {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 10px;
+            background: #e9f8ff;
+            border-left: 6px solid #0077b6;
+            font-size: 18px;
+            display: none;
+            animation: slideUp 0.7s ease;
+        }
+
+        #result strong {
+            display: block;
+            color: #023e8a;
+            font-size: 24px;
+            margin-top: 10px;
+        }
+
+        #loading {
+            margin-top: 20px;
+            color: #0077b6;
+            font-style: italic;
+            display: none;
+        }
+
+        /* ---------- АНИМАЦИИ ---------- */
+        @keyframes fadeIn {
+            from {opacity: 0; transform: translateY(30px);}
+            to {opacity: 1; transform: translateY(0);}
+        }
+
+        @keyframes slideUp {
+            from {opacity: 0; transform: translateY(20px);}
+            to {opacity: 1; transform: translateY(0);}
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏥 AI Disease Predictor</h1>
+        <p class="info-text">Enter symptoms separated by commas (for example: itching, skin rash, continuous feel of urine)</p>
+
+        <label for="symptomInput">Symptoms:</label>
+        <textarea id="symptomInput" placeholder="Enter symptoms separated by commas..."></textarea>
+
+        <button onclick="predictDisease()"> Predict disease</button>
+
+        <div id="loading"> Loading...</div>
+
+        <div id="result">
+            <p>Predicted disease:</p>
+            <strong id="predictedDisease"></strong>
+        </div>
+    </div>
+
+    <script>
+        async function predictDisease() {
+            const input = document.getElementById('symptomInput');
+            const resultDiv = document.getElementById('result');
+            const diseaseStrong = document.getElementById('predictedDisease');
+            const loading = document.getElementById('loading');
+
+            resultDiv.style.display = 'none';
+            loading.style.display = 'block';
+
+            const rawSymptoms = input.value.split(',').map(s => s.trim()).filter(s => s);
+            if (rawSymptoms.length === 0) {
+                diseaseStrong.textContent = "Введите хотя бы один симптом!";
+                resultDiv.style.display = 'block';
+                loading.style.display = 'none';
+                return;
+            }
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ symptoms: rawSymptoms })
+                });
+
+                const data = await response.json();
+                diseaseStrong.textContent = data.prediction;
+
+                resultDiv.style.background = data.prediction === "Неизвестное заболевание" ? "#ffeaea" : "#e9f8ff";
+                resultDiv.style.borderLeftColor = data.prediction === "Неизвестное заболевание" ? "#dc3545" : "#0077b6";
+                resultDiv.style.display = 'block';
+            } catch (error) {
+                diseaseStrong.textContent = "Ошибка сервера. Проверьте консоль.";
+                resultDiv.style.display = 'block';
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>

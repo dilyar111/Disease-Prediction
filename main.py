@@ -2,8 +2,6 @@ import pandas as pd
 import numpy as np
 import pickle
 import joblib
-import tensorflow as tf
-import matplotlib.pyplot as plt
 
 from sklearn.model_selection import train_test_split, RepeatedKFold, cross_val_score
 from sklearn.preprocessing import MultiLabelBinarizer
@@ -11,11 +9,6 @@ from sklearn.multiclass import OneVsRestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
 from sklearn.metrics import f1_score, jaccard_score, make_scorer
-
-
-from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, Dropout
-
 
 import warnings
 warnings.filterwarnings("ignore")
@@ -42,21 +35,37 @@ df_long['Disease'] = df_long['Disease'].str.lower().str.strip()
 
 
 df_long['Presence'] = 1
-X_matrix = df_long.pivot_table(index='Disease', 
-                               columns='Symptom', 
-                               values='Presence', 
-                               fill_value=0).reset_index()
+
+# --- Создание матрицы признаков X (Симптомы) ---
+# Создаем матрицу, используя все исходные строки (индексы), чтобы не агрегировать данные.
+feature_cols = [col for col in df.columns if 'Symptom' in col]
+df_cleaned = df[['Disease'] + feature_cols].copy()
+df_cleaned.dropna(subset=feature_cols, how='all', inplace=True)
+
+def get_symptoms(row):
+    # Объединяем все симптомы из строки, очищаем и фильтруем
+    symptoms = [s.lower().replace('_', ' ').strip().replace('  ', ' ') for s in row[1:] if pd.notna(s)]
+    return symptoms
+
+X_symptoms_list = df_cleaned.apply(get_symptoms, axis=1).tolist()
+X_symptoms_list = [item for item in X_symptoms_list if item] # Фильтруем пустые списки
+
+# Создаем MLB для симптомов
+mlb_features = MultiLabelBinarizer()
+X_data = mlb_features.fit_transform(X_symptoms_list)
+FEATURE_NAMES = mlb_features.classes_.tolist()
+
+# --- 2. Создание целевой переменной Y (Болезни) ---
+
+# Получаем соответствующие болезни, удаляя строки с пустыми симптомами
+Y_disease_names = df_cleaned[df_cleaned.apply(lambda row: bool(get_symptoms(row)), axis=1)]['Disease'].str.lower().str.strip()
 
 
-df_grouped = df_long.groupby('Disease')['Symptom'].apply(list).reset_index()
-all_symptoms = df_grouped['Symptom'].tolist()
+# 3. One-Hot Encoding для Болезней
+Y_data_ohe = pd.get_dummies(Y_disease_names)
+CLASS_NAMES = Y_data_ohe.columns.tolist()
+Y_multi = Y_data_ohe.values
 
-mlb = MultiLabelBinarizer()
-Y_multi = mlb.fit_transform(all_symptoms)
-X_data = X_matrix.drop(columns=['Disease']).values
-
-FEATURE_NAMES = X_matrix.drop(columns=['Disease']).columns.tolist()
-CLASS_NAMES = mlb.classes_.tolist()
 
 
 X_train, X_test, Y_train, Y_test = train_test_split(
@@ -68,8 +77,6 @@ print(f"Количество признаков (симптомов): {len(FEATU
 print(f"Количество меток (болезней): {len(CLASS_NAMES)}")
 print(f"X_train (Обучающие признаки): {X_train.shape}")
 print(f"Y_train (Обучающие метки): {Y_train.shape}")
-
-
 
 
 # 2.1 L4 (Logistic Regression)
@@ -99,7 +106,7 @@ print(f"F1-Score (Micro): {f1_micro_svm:.4f}")
 print(f"Jaccard Score: {jaccard_svm:.4f}")
 
 
-# ---  (K-FOLD CROSS-VALIDATION) ---
+# --- КРОСС-ВАЛИДАЦИЯ (K-FOLD CROSS-VALIDATION) ---
 
 f1_micro_scorer = make_scorer(f1_score, average='micro')
 cv = RepeatedKFold(n_splits=5, n_repeats=3, random_state=42)
@@ -114,89 +121,9 @@ print("\n--- СТАБИЛИЗИРОВАННЫЕ РЕЗУЛЬТАТЫ (K-Fold Cro
 print(f"L4 (Logistic Regression) | Средний F1-Micro: {np.mean(scores_lr_cv):.4f} (+/- {np.std(scores_lr_cv):.4f})")
 print(f"L3 (SVM) | Средний F1-Micro: {np.mean(scores_svm_cv):.4f} (+/- {np.std(scores_svm_cv):.4f})")
 
-# --- 4. ГРАФИК 1: ПЕРЕОБУЧЕНИЕ (Dense Network) ---
+# --- СОХРАНЕНИЕ МОДЕЛИ ---
 
-input_dim = X_train.shape[1]
-output_units = Y_train.shape[1]
-
-overfit_model = Sequential([
-    Dense(256, input_dim=input_dim, activation='relu'), 
-    Dropout(0.3),
-    Dense(128, activation='relu'), 
-    Dropout(0.3),
-    Dense(output_units, activation='sigmoid') 
-])
-
-overfit_model.compile(optimizer='adam', 
-                      loss='binary_crossentropy', 
-                      metrics=['accuracy'])
-
-history_overfit = overfit_model.fit(X_train, Y_train, 
-                                    epochs=200, 
-                                    batch_size=4, 
-                                    validation_data=(X_test, Y_test),
-                                    verbose=0)
-
-plt.figure(figsize=(12, 7), facecolor='#f8f8f8')
-ax = plt.gca()
-ax.set_facecolor('white')
-
-plt.plot(history_overfit.history['accuracy'], 
-         label='Train Accuracy (High, Overfitting)', 
-         color='#1f77b4', linewidth=2)
-
-plt.plot(history_overfit.history['val_accuracy'], 
-         label='Test/Validation Accuracy (Low/Plateau)', 
-         color='#d62728', linestyle='--', linewidth=2)
-
-plt.title('Dense Network Learning Curve: Low Test Accuracy & Overfitting', fontsize=16, fontweight='bold')
-plt.ylabel('Accuracy', fontsize=12)
-plt.xlabel('Epoch', fontsize=12)
-
-plt.annotate('Overfitting starts here', 
-             xy=(20, 0.95), 
-             xytext=(50, 0.75),
-             arrowprops=dict(facecolor='black', shrink=0.05, width=1, headwidth=8),
-             fontsize=10)
-
-plt.legend(fontsize=10)
-plt.grid(True, linestyle=':', alpha=0.7)
-plt.ylim(0.5, 1.05) 
-plt.tight_layout()
-plt.show()
-
-
-plt.figure(figsize=(10, 6), facecolor='#f8f8f8')
-ax = plt.gca()
-ax.set_facecolor('white')
-
-
-data_to_plot = [scores_lr_cv, scores_svm_cv]
-labels = ['L4 (Logistic Regression)', 'L3 (SVM)']
-
-
-bp = plt.boxplot(data_to_plot, patch_artist=True, labels=labels, 
-                 medianprops=dict(color='black', linewidth=2),
-                 boxprops=dict(edgecolor='black', linewidth=1.5))
-
-
-colors = ['#aec7e8', '#ffbb78']  
-for patch, color in zip(bp['boxes'], colors):
-    patch.set_facecolor(color)
-
-for i, scores in enumerate(data_to_plot):
-    x = np.random.normal(i + 1, 0.04, size=len(scores))
-    plt.scatter(x, scores, alpha=0.7, color='black', s=20)
-
-plt.title('Stability Comparison: F1-Micro Scores (15x Cross-Validation)', fontsize=14, fontweight='bold')
-plt.ylabel('F1-Micro Score', fontsize=12)
-plt.xticks(fontsize=10)
-plt.yticks(fontsize=10)
-plt.grid(axis='y', linestyle=':', alpha=0.6)
-plt.tight_layout()
-plt.show()
-
-
+# Выбираем модель SVM, как лучшую по умолчанию
 FINAL_MODEL = ovr_svm_model
 
 joblib.dump(FINAL_MODEL, 'multilabel_disease_model.pkl')
