@@ -36,32 +36,26 @@ df_long['Disease'] = df_long['Disease'].str.lower().str.strip()
 
 df_long['Presence'] = 1
 
-# --- Создание матрицы признаков X (Симптомы) ---
-# Создаем матрицу, используя все исходные строки (индексы), чтобы не агрегировать данные.
 feature_cols = [col for col in df.columns if 'Symptom' in col]
 df_cleaned = df[['Disease'] + feature_cols].copy()
 df_cleaned.dropna(subset=feature_cols, how='all', inplace=True)
 
 def get_symptoms(row):
-    # Объединяем все симптомы из строки, очищаем и фильтруем
+    
     symptoms = [s.lower().replace('_', ' ').strip().replace('  ', ' ') for s in row[1:] if pd.notna(s)]
     return symptoms
 
 X_symptoms_list = df_cleaned.apply(get_symptoms, axis=1).tolist()
-X_symptoms_list = [item for item in X_symptoms_list if item] # Фильтруем пустые списки
+X_symptoms_list = [item for item in X_symptoms_list if item] 
 
-# Создаем MLB для симптомов
+
 mlb_features = MultiLabelBinarizer()
 X_data = mlb_features.fit_transform(X_symptoms_list)
 FEATURE_NAMES = mlb_features.classes_.tolist()
 
-# --- 2. Создание целевой переменной Y (Болезни) ---
-
-# Получаем соответствующие болезни, удаляя строки с пустыми симптомами
 Y_disease_names = df_cleaned[df_cleaned.apply(lambda row: bool(get_symptoms(row)), axis=1)]['Disease'].str.lower().str.strip()
 
 
-# 3. One-Hot Encoding для Болезней
 Y_data_ohe = pd.get_dummies(Y_disease_names)
 CLASS_NAMES = Y_data_ohe.columns.tolist()
 Y_multi = Y_data_ohe.values
@@ -123,7 +117,6 @@ print(f"L3 (SVM) | Средний F1-Micro: {np.mean(scores_svm_cv):.4f} (+/- {n
 
 # --- СОХРАНЕНИЕ МОДЕЛИ ---
 
-# Выбираем модель SVM, как лучшую по умолчанию
 FINAL_MODEL = ovr_svm_model
 
 joblib.dump(FINAL_MODEL, 'multilabel_disease_model.pkl')
